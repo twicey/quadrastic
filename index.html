@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Quadrastic</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --bg: #050510;
+    --canvas-bg: #0a0a1a;
+    --canvas-border: #1a1a2e;
+    --grid-line: #111125;
+    --hud-label: #555;
+    --hud-value: #ff9800;
+    --overlay-bg: rgba(5, 5, 16, 0.92);
+    --text: #fff;
+    --text-muted: #666;
+    --text-dim: #444;
+    --btn-bg: #1a1a2e;
+    --btn-border: #333;
+    --btn-text: #888;
+    --progress-bg: #1a1a2e;
+    --player: #4fc3f7;
+    --player-rgb: 79, 195, 247;
+    --loot: #ff9800;
+    --enemy-x: #e53935;
+    --enemy-y: #d81b60;
+    --enemy-x-rgb: 229, 57, 53;
+    --enemy-y-rgb: 216, 27, 96;
+    --danger-alpha: 0.04;
+  }
+
+  [data-theme="spring"] {
+    --bg: #fef6e8;
+    --canvas-bg: #fff8ee;
+    --canvas-border: #f0d9a8;
+    --grid-line: #f5e6cc;
+    --hud-label: #b8956a;
+    --hud-value: #d4710a;
+    --overlay-bg: rgba(254, 246, 232, 0.95);
+    --text: #5a3e1b;
+    --text-muted: #a07d52;
+    --text-dim: #c4a67a;
+    --btn-bg: #fff0d6;
+    --btn-border: #e0c89a;
+    --btn-text: #9a7b4f;
+    --progress-bg: #f0ddc0;
+    --player: #e8890c;
+    --player-rgb: 232, 137, 12;
+    --loot: #2eab57;
+    --enemy-x: #d94e41;
+    --enemy-y: #c43a6e;
+    --enemy-x-rgb: 217, 78, 65;
+    --enemy-y-rgb: 196, 58, 110;
+    --danger-alpha: 0.07;
+  }
+
+  body {
+    background: var(--bg);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    font-family: 'Press Start 2P', 'Courier New', monospace;
+    color: var(--text);
+    overflow: hidden;
+    transition: background 0.5s;
+  }
+  #game-wrapper {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    position: relative;
+  }
+  #top-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 500px;
+    padding: 0 4px;
+  }
+  #hud {
+    display: flex;
+    gap: 20px;
+    font-size: 11px;
+    letter-spacing: 1px;
+  }
+  .hud-item { display: flex; align-items: center; gap: 6px; }
+  .hud-label { color: var(--hud-label); transition: color 0.5s; }
+  .hud-value { color: var(--hud-value); font-size: 14px; transition: color 0.5s; }
+  #theme-toggle {
+    background: var(--btn-bg);
+    border: 2px solid var(--btn-border);
+    color: var(--hud-value);
+    font-family: 'Press Start 2P', monospace;
+    font-size: 14px;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    cursor: pointer;
+    transition: all 0.3s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+  }
+  #theme-toggle:hover { transform: scale(1.15) rotate(20deg); }
+  #progress-bar {
+    width: 500px;
+    height: 6px;
+    background: var(--progress-bg);
+    border-radius: 3px;
+    overflow: hidden;
+    transition: background 0.5s;
+  }
+  #progress-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: 3px;
+    transition: width 0.3s ease;
+  }
+  [data-theme="night"] #progress-fill {
+    background: linear-gradient(90deg, #ff9800, #ff5722, #e91e63);
+  }
+  [data-theme="spring"] #progress-fill {
+    background: linear-gradient(90deg, #f7a325, #e8690c, #d94e41);
+  }
+  #canvas-wrap {
+    position: relative;
+  }
+  canvas {
+    border: 2px solid var(--canvas-border);
+    background: var(--canvas-bg);
+    border-radius: 4px;
+    transition: border-color 0.5s, background 0.5s;
+  }
+  #combo-display {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    font-size: 20px;
+    color: var(--hud-value);
+    opacity: 0;
+    transition: opacity 0.3s, color 0.5s;
+  }
+  #combo-display.visible { opacity: 1; }
+  #overlay {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    background: var(--overlay-bg);
+    border-radius: 4px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.3s, background 0.5s;
+  }
+  #overlay.active { pointer-events: all; opacity: 1; }
+  #overlay h1 {
+    font-size: 32px;
+    letter-spacing: 4px;
+    background: linear-gradient(135deg, #ff9800, #ff5722, #e91e63, #9c27b0);
+    background-size: 300% 300%;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    animation: gradient-shift 3s ease infinite;
+  }
+  [data-theme="spring"] #overlay h1 {
+    background: linear-gradient(135deg, #e8890c, #d4710a, #c4500a, #a03d08);
+    background-size: 300% 300%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    animation: gradient-shift 3s ease infinite;
+  }
+  @keyframes gradient-shift {
+    0%, 100% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+  }
+  #overlay .sub { font-size: 9px; color: var(--text-muted); letter-spacing: 2px; line-height: 1.8; transition: color 0.5s; }
+  #overlay .score-display { font-size: 18px; color: var(--hud-value); }
+  .difficulty-select {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: center;
+    max-width: 400px;
+  }
+  .diff-btn {
+    background: var(--btn-bg);
+    border: 2px solid var(--btn-border);
+    color: var(--btn-text);
+    font-family: 'Press Start 2P', monospace;
+    font-size: 9px;
+    padding: 10px 14px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 0.2s;
+    letter-spacing: 1px;
+  }
+  .diff-btn:hover { border-color: #ff9800; color: #ff9800; transform: scale(1.05); }
+  .diff-btn.easy:hover { border-color: #4caf50; color: #4caf50; }
+  .diff-btn.normal:hover { border-color: #ff9800; color: #ff9800; }
+  .diff-btn.hard:hover { border-color: #f44336; color: #f44336; }
+  .diff-btn.insane:hover { border-color: #e91e63; color: #e91e63; }
+  .diff-btn.endless:hover { border-color: #9c27b0; color: #9c27b0; }
+  [data-theme="spring"] .diff-btn:hover { border-color: #d4710a; color: #d4710a; }
+  [data-theme="spring"] .diff-btn.easy:hover { border-color: #2e8b47; color: #2e8b47; }
+  [data-theme="spring"] .diff-btn.insane:hover { border-color: #c4386e; color: #c4386e; }
+  [data-theme="spring"] .diff-btn.endless:hover { border-color: #8a3ab0; color: #8a3ab0; }
+  #overlay .prompt {
+    font-size: 8px;
+    color: var(--text-dim);
+    animation: blink 1.2s infinite;
+    margin-top: 8px;
+    transition: color 0.5s;
+  }
+  @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.2; } }
+  #overlay .win-title {
+    font-size: 28px;
+    color: #4caf50;
+    text-shadow: 0 0 30px rgba(76, 175, 80, 0.6);
+    animation: win-pulse 0.5s ease infinite alternate;
+  }
+  [data-theme="spring"] #overlay .win-title {
+    color: #2e8b47;
+    text-shadow: 0 0 20px rgba(46, 139, 71, 0.4);
+  }
+  @keyframes win-pulse { from { transform: scale(1); } to { transform: scale(1.05); } }
+  .stats-grid {
+    display: grid;
+    grid-template-columns: auto auto;
+    gap: 6px 20px;
+    font-size: 9px;
+  }
+  .stats-grid .label { color: var(--hud-label); text-align: right; }
+  .stats-grid .value { color: var(--hud-value); }
+  .new-record { color: #4caf50 !important; animation: blink 0.6s infinite; }
+  #mobile-controls {
+    display: none;
+    grid-template-areas: ". up ." "left . right" ". down .";
+    grid-template-columns: repeat(3, 60px);
+    grid-template-rows: repeat(3, 60px);
+    gap: 4px;
+  }
+  #mobile-controls button {
+    background: var(--btn-bg);
+    border: 2px solid var(--btn-border);
+    color: var(--hud-value);
+    font-size: 20px;
+    border-radius: 8px;
+    cursor: pointer;
+    -webkit-user-select: none;
+    user-select: none;
+    transition: all 0.1s;
+  }
+  #mobile-controls button:active { background: var(--hud-value); color: var(--bg); transform: scale(0.9); }
+  #btn-up { grid-area: up; }
+  #btn-down { grid-area: down; }
+  #btn-left { grid-area: left; }
+  #btn-right { grid-area: right; }
+  @media (pointer: coarse) { #mobile-controls { display: grid; } }
+  @media (max-width: 520px) {
+    #top-bar, #progress-bar { width: 95vw; }
+    canvas { width: 95vw; height: 95vw; }
+  }
+</style>
+</head>
+<body>
+<div id="game-wrapper">
+  <div id="top-bar">
+    <div id="hud">
+      <div class="hud-item"><span class="hud-label">SCORE</span><span class="hud-value" id="score">0</span></div>
+      <div class="hud-item"><span class="hud-label">BEST</span><span class="hud-value" id="highscore">0</span></div>
+      <div class="hud-item"><span class="hud-label">COMBO</span><span class="hud-value" id="combo">-</span></div>
+      <div class="hud-item"><span class="hud-label">TIME</span><span class="hud-value" id="timer">0:00</span></div>
+    </div>
+    <button id="theme-toggle" title="Theme wechseln">&#9790;</button>
+  </div>
+  <div id="progress-bar"><div id="progress-fill"></div></div>
+  <div id="canvas-wrap">
+    <canvas id="canvas" width="500" height="500"></canvas>
+    <div id="combo-display"></div>
+    <div id="overlay" class="active">
+      <h1>QUADRASTIC</h1>
+      <div class="sub">Sammle 15 Loots. Weiche den Gegnern aus.<br>Schnelle Combos = Bonuspunkte!</div>
+      <div class="difficulty-select">
+        <button class="diff-btn easy" onclick="startGame('easy')">EASY</button>
+        <button class="diff-btn normal" onclick="startGame('normal')">NORMAL</button>
+        <button class="diff-btn hard" onclick="startGame('hard')">HARD</button>
+        <button class="diff-btn insane" onclick="startGame('insane')">INSANE</button>
+        <button class="diff-btn endless" onclick="startGame('endless')">ENDLESS</button>
+      </div>
+      <div class="prompt">WASD / Pfeiltasten / Gamepad</div>
+    </div>
+  </div>
+  <div id="mobile-controls">
+    <button id="btn-up">&#9650;</button>
+    <button id="btn-left">&#9664;</button>
+    <button id="btn-right">&#9654;</button>
+    <button id="btn-down">&#9660;</button>
+  </div>
+</div>
+
+<script>
+// --- Theme ---
+const themes = {
+  night: {
+    canvasBg: '#0a0a1a',
+    gridLine: '#111125',
+    player: '#4fc3f7',
+    playerRgb: [79, 195, 247],
+    playerGlow: 'rgba(79, 195, 247, 0.5)',
+    loot: '#ff9800',
+    lootRgb: [255, 152, 0],
+    enemyX: '#e53935',
+    enemyY: '#d81b60',
+    enemyXrgb: [229, 57, 53],
+    enemyYrgb: [216, 27, 96],
+    dangerAlpha: 0.04,
+    beaconAlpha: 0.1,
+    spawnFlash: 'rgba(255,255,255,',
+    collectParticleHue: [30, 60],
+    deathParticleHue: [190, 210],
+    floatTextShadow: true,
+    icon: '\u263E', // moon
+  },
+  spring: {
+    canvasBg: '#fff8ee',
+    gridLine: '#f5e6cc',
+    player: '#e8890c',
+    playerRgb: [232, 137, 12],
+    playerGlow: 'rgba(232, 137, 12, 0.4)',
+    loot: '#2eab57',
+    lootRgb: [46, 171, 87],
+    enemyX: '#d94e41',
+    enemyY: '#c43a6e',
+    enemyXrgb: [217, 78, 65],
+    enemyYrgb: [196, 58, 110],
+    dangerAlpha: 0.08,
+    beaconAlpha: 0.15,
+    spawnFlash: 'rgba(217,78,65,',
+    collectParticleHue: [100, 160],
+    deathParticleHue: [20, 45],
+    floatTextShadow: false,
+    icon: '\u2600', // sun
+  }
+};
+
+let currentTheme = localStorage.getItem('quadrastic_theme') || 'night';
+let T = themes[currentTheme];
+
+function applyTheme() {
+  document.body.setAttribute('data-theme', currentTheme);
+  T = themes[currentTheme];
+  document.getElementById('theme-toggle').innerHTML = currentTheme === 'night' ? '&#9788;' : '&#9790;';
+  localStorage.setItem('quadrastic_theme', currentTheme);
+}
+applyTheme();
+
+document.getElementById('theme-toggle').addEventListener('click', () => {
+  currentTheme = currentTheme === 'night' ? 'spring' : 'night';
+  applyTheme();
+});
+
+// --- Canvas & Elements ---
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const overlay = document.getElementById('overlay');
+const scoreEl = document.getElementById('score');
+const highscoreEl = document.getElementById('highscore');
+const comboHudEl = document.getElementById('combo');
+const timerEl = document.getElementById('timer');
+const progressFill = document.getElementById('progress-fill');
+const comboDisplay = document.getElementById('combo-display');
+
+const W = canvas.width;
+const H = canvas.height;
+const WIN_SCORE = 15;
+
+// --- Audio (Web Audio API) ---
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+function playSound(freq, type, dur, vol = 0.15) {
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+  gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start();
+  osc.stop(audioCtx.currentTime + dur);
+}
+
+function sfxCollect(combo) {
+  const base = 440 + combo * 60;
+  playSound(base, 'square', 0.08, 0.12);
+  setTimeout(() => playSound(base * 1.5, 'square', 0.1, 0.1), 50);
+  if (combo >= 3) setTimeout(() => playSound(base * 2, 'sine', 0.15, 0.08), 100);
+}
+function sfxDie() {
+  playSound(200, 'sawtooth', 0.3, 0.15);
+  setTimeout(() => playSound(120, 'sawtooth', 0.4, 0.12), 100);
+  setTimeout(() => playSound(80, 'sawtooth', 0.5, 0.1), 200);
+}
+function sfxWin() {
+  [0, 100, 200, 300, 400].forEach((d, i) => {
+    setTimeout(() => playSound(440 * Math.pow(1.2, i), 'square', 0.15, 0.1), d);
+  });
+}
+
+// --- Difficulty ---
+const DIFFICULTIES = {
+  easy:   { speed: 0.5,  label: 'EASY',   color: '#4caf50' },
+  normal: { speed: 1.0,  label: 'NORMAL', color: '#ff9800' },
+  hard:   { speed: 1.8,  label: 'HARD',   color: '#f44336' },
+  insane: { speed: 0,    label: 'INSANE', color: '#e91e63' },
+  endless:{ speed: 1.0,  label: 'ENDLESS',color: '#9c27b0' }
+};
+
+// --- State ---
+let state = 'menu';
+let difficulty = 'normal';
+let highScores = JSON.parse(localStorage.getItem('quadrastic_scores') || '{}');
+let player, enemies, loot, particles, floatTexts, screenShake;
+let score, combo, comboTimer, lastCollectTime, gameStartTime, totalScore;
+
+function getHighScore() { return highScores[difficulty] || 0; }
+function setHighScore(s) { highScores[difficulty] = s; localStorage.setItem('quadrastic_scores', JSON.stringify(highScores)); }
+
+// --- Particles ---
+function spawnParticles(x, y, color, count = 12) {
+  for (let i = 0; i < count; i++) {
+    const angle = (Math.PI * 2 / count) * i + Math.random() * 0.5;
+    const speed = 1.5 + Math.random() * 3;
+    particles.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, life: 1, decay: 0.02 + Math.random() * 0.03, size: 2 + Math.random() * 3, color });
+  }
+}
+
+function spawnCollectParticles(x, y) {
+  const [h1, h2] = T.collectParticleHue;
+  for (let i = 0; i < 20; i++) {
+    const angle = (Math.PI * 2 / 20) * i;
+    const speed = 2 + Math.random() * 4;
+    particles.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, life: 1, decay: 0.015 + Math.random() * 0.02, size: 2 + Math.random() * 4, color: `hsl(${h1 + Math.random() * (h2 - h1)}, 100%, ${50 + Math.random() * 30}%)` });
+  }
+  for (let i = 0; i < 8; i++) {
+    particles.push({ x: x + (Math.random() - 0.5) * 30, y: y + (Math.random() - 0.5) * 30, vx: (Math.random() - 0.5), vy: -1 - Math.random() * 2, life: 1, decay: 0.01, size: 1.5, color: currentTheme === 'night' ? '#fff' : '#f7c873', sparkle: true });
+  }
+}
+
+function spawnDeathParticles(x, y) {
+  const [h1, h2] = T.deathParticleHue;
+  for (let i = 0; i < 40; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 1 + Math.random() * 5;
+    particles.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, life: 1, decay: 0.008 + Math.random() * 0.015, size: 2 + Math.random() * 5, color: `hsl(${h1 + Math.random() * (h2 - h1)}, 80%, ${50 + Math.random() * 30}%)` });
+  }
+}
+
+function spawnFloatText(x, y, text, color, size = 14) {
+  floatTexts.push({ x, y, text, color, size, life: 1, vy: -1.5 });
+}
+
+// --- Init ---
+function init() {
+  const sz = 10;
+  player = { x: W / 2 - sz / 2, y: H / 2 - sz / 2, w: sz, h: sz, speed: 3, trail: [] };
+  enemies = [];
+  particles = [];
+  floatTexts = [];
+  screenShake = { x: 0, y: 0, intensity: 0 };
+  score = 0; totalScore = 0; combo = 0; comboTimer = 0; lastCollectTime = 0;
+  gameStartTime = Date.now();
+  scoreEl.textContent = '0';
+  comboHudEl.textContent = '-';
+  timerEl.textContent = '0:00';
+  highscoreEl.textContent = getHighScore();
+  progressFill.style.width = '0%';
+  spawnLoot();
+}
+
+function spawnLoot() {
+  const pad = 20, sz = 8;
+  let tries = 0, x, y;
+  do {
+    x = pad + Math.random() * (W - 2 * pad - sz);
+    y = pad + Math.random() * (H - 2 * pad - sz);
+    tries++;
+  } while (tries < 100 && Math.abs(x - player.x) < 40 && Math.abs(y - player.y) < 40);
+  loot = { x, y, w: sz, h: sz, spawnTime: Date.now() };
+}
+
+function getEnemySpeed() {
+  if (difficulty === 'insane') return 1.0 + Math.random() * 2.0;
+  if (difficulty === 'endless') return 0.8 + score * 0.08 + Math.random() * 0.5;
+  return DIFFICULTIES[difficulty].speed;
+}
+
+function spawnEnemy() {
+  const axis = Math.random() < 0.5 ? 'x' : 'y';
+  const sz = 10, pad = 20;
+  let tries = 0, x, y;
+  do {
+    x = pad + Math.random() * (W - 2 * pad - sz);
+    y = pad + Math.random() * (H - 2 * pad - sz);
+    tries++;
+  } while (tries < 100 && Math.abs(x - player.x) < 60 && Math.abs(y - player.y) < 60);
+  enemies.push({ x, y, w: sz, h: sz, axis, dir: Math.random() < 0.5 ? 1 : -1, speed: getEnemySpeed(), spawnAnim: 1 });
+}
+
+function rectsOverlap(a, b) {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+// --- Update ---
+function update(dt) {
+  if (state !== 'playing') return;
+
+  const elapsed = Date.now() - gameStartTime;
+  timerEl.textContent = `${Math.floor(elapsed / 60000)}:${Math.floor((elapsed % 60000) / 1000).toString().padStart(2, '0')}`;
+
+  if (combo > 0) {
+    comboTimer -= dt;
+    if (comboTimer <= 0) { combo = 0; comboHudEl.textContent = '-'; comboDisplay.classList.remove('visible'); }
+  }
+
+  // Keyboard input
+  let dx = 0, dy = 0;
+  if (keys['ArrowUp'] || keys['KeyW']) dy = -1;
+  if (keys['ArrowDown'] || keys['KeyS']) dy = 1;
+  if (keys['ArrowLeft'] || keys['KeyA']) dx = -1;
+  if (keys['ArrowRight'] || keys['KeyD']) dx = 1;
+  if (dx !== 0 && dy !== 0) { dx *= 0.707; dy *= 0.707; }
+
+  // Gamepad input (analog stick overrides keyboard if active)
+  const gp = getGamepadInput();
+  if (Math.abs(gp.dx) > 0 || Math.abs(gp.dy) > 0) {
+    dx = gp.dx;
+    dy = gp.dy;
+  } else {
+    // D-Pad fallback
+    if (gp.dUp) dy = -1;
+    if (gp.dDown) dy = 1;
+    if (gp.dLeft) dx = -1;
+    if (gp.dRight) dx = 1;
+  }
+
+  if (dx !== 0 || dy !== 0) {
+    player.trail.push({ x: player.x + player.w / 2, y: player.y + player.h / 2, alpha: 0.5 });
+    if (player.trail.length > 12) player.trail.shift();
+    player.x = Math.max(0, Math.min(W - player.w, player.x + dx * player.speed));
+    player.y = Math.max(0, Math.min(H - player.h, player.y + dy * player.speed));
+  }
+
+  for (const e of enemies) {
+    if (e.spawnAnim > 0) { e.spawnAnim -= dt * 3; continue; }
+    if (e.axis === 'x') {
+      e.x += e.dir * e.speed;
+      if (e.x <= 0) { e.x = 0; e.dir = 1; }
+      if (e.x >= W - e.w) { e.x = W - e.w; e.dir = -1; }
+    } else {
+      e.y += e.dir * e.speed;
+      if (e.y <= 0) { e.y = 0; e.dir = 1; }
+      if (e.y >= H - e.h) { e.y = H - e.h; e.dir = -1; }
+    }
+  }
+
+  if (loot && rectsOverlap(player, loot)) {
+    const now = Date.now();
+    if (now - lastCollectTime < 3000 && lastCollectTime > 0) combo++;
+    else combo = 1;
+    comboTimer = 3;
+    lastCollectTime = now;
+    const points = 1 + Math.max(0, combo - 1);
+    score++;
+    totalScore += points;
+    scoreEl.textContent = totalScore;
+    comboHudEl.textContent = combo > 1 ? `x${combo}` : '-';
+    if (difficulty !== 'endless') progressFill.style.width = `${(score / WIN_SCORE) * 100}%`;
+
+    const cx = loot.x + loot.w / 2, cy = loot.y + loot.h / 2;
+    spawnCollectParticles(cx, cy);
+    sfxCollect(combo);
+    screenShake.intensity = 3 + combo;
+    if (combo > 1) {
+      spawnFloatText(cx, cy - 15, `COMBO x${combo}!`, T.loot, 12 + combo);
+      comboDisplay.textContent = `x${combo}`;
+      comboDisplay.classList.add('visible');
+    }
+    spawnFloatText(cx, cy + 5, `+${points}`, currentTheme === 'night' ? '#fff' : '#5a3e1b', 11);
+
+    if (difficulty !== 'endless' && score >= WIN_SCORE) { win(); return; }
+    spawnLoot();
+    spawnEnemy();
+  }
+
+  for (const e of enemies) {
+    if (e.spawnAnim > 0) continue;
+    if (rectsOverlap(player, e)) { die(); return; }
+  }
+
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx; p.y += p.vy; p.vx *= 0.97; p.vy *= 0.97; p.life -= p.decay;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+  for (let i = floatTexts.length - 1; i >= 0; i--) {
+    const f = floatTexts[i];
+    f.y += f.vy; f.life -= 0.015;
+    if (f.life <= 0) floatTexts.splice(i, 1);
+  }
+
+  if (screenShake.intensity > 0) {
+    screenShake.x = (Math.random() - 0.5) * screenShake.intensity * 2;
+    screenShake.y = (Math.random() - 0.5) * screenShake.intensity * 2;
+    screenShake.intensity *= 0.88;
+    if (screenShake.intensity < 0.3) screenShake.intensity = 0;
+  }
+}
+
+// --- Overlay helpers ---
+function diffButtons() {
+  return `<div class="difficulty-select">
+    <button class="diff-btn easy" onclick="startGame('easy')">EASY</button>
+    <button class="diff-btn normal" onclick="startGame('normal')">NORMAL</button>
+    <button class="diff-btn hard" onclick="startGame('hard')">HARD</button>
+    <button class="diff-btn insane" onclick="startGame('insane')">INSANE</button>
+    <button class="diff-btn endless" onclick="startGame('endless')">ENDLESS</button>
+  </div>`;
+}
+
+function gameStats(isRecord) {
+  const elapsed = Date.now() - gameStartTime;
+  const d = DIFFICULTIES[difficulty];
+  return `<div class="stats-grid">
+    <span class="label">DIFFICULTY</span><span class="value" style="color:${d.color}">${d.label}</span>
+    <span class="label">SCORE</span><span class="value ${isRecord ? 'new-record' : ''}">${totalScore}${isRecord ? ' NEW!' : ''}</span>
+    <span class="label">LOOTS</span><span class="value">${score}/${difficulty === 'endless' ? '\u221E' : WIN_SCORE}</span>
+    <span class="label">TIME</span><span class="value">${Math.floor(elapsed / 60000)}:${Math.floor((elapsed % 60000) / 1000).toString().padStart(2, '0')}</span>
+  </div>`;
+}
+
+function win() {
+  state = 'win';
+  sfxWin();
+  const isRecord = totalScore > getHighScore();
+  if (isRecord) setHighScore(totalScore);
+  highscoreEl.textContent = getHighScore();
+  for (let i = 0; i < 5; i++) {
+    setTimeout(() => spawnParticles(100 + Math.random() * (W - 200), 100 + Math.random() * (H - 200), `hsl(${Math.random() * 360}, 100%, 60%)`, 25), i * 200);
+  }
+  overlay.innerHTML = `<div class="win-title">YOU WIN!</div>${gameStats(isRecord)}${diffButtons()}<div class="prompt">Nochmal?</div>`;
+  overlay.classList.add('active');
+}
+
+function die() {
+  state = 'dead';
+  sfxDie();
+  spawnDeathParticles(player.x + player.w / 2, player.y + player.h / 2);
+  screenShake.intensity = 12;
+  const isRecord = totalScore > getHighScore();
+  if (isRecord) setHighScore(totalScore);
+  highscoreEl.textContent = getHighScore();
+  setTimeout(() => {
+    overlay.innerHTML = `<h1 style="color:#e53935;-webkit-text-fill-color:#e53935">GAME OVER</h1>${gameStats(isRecord)}${diffButtons()}<div class="prompt">Nochmal? Komm schon!</div>`;
+    overlay.classList.add('active');
+  }, 800);
+}
+
+// --- Rendering ---
+function render() {
+  ctx.save();
+  ctx.translate(screenShake.x, screenShake.y);
+
+  // Background
+  ctx.fillStyle = T.canvasBg;
+  ctx.fillRect(-10, -10, W + 20, H + 20);
+
+  // Grid
+  ctx.strokeStyle = T.gridLine;
+  ctx.lineWidth = 0.5;
+  for (let x = 0; x < W; x += 25) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+  for (let y = 0; y < H; y += 25) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+
+  // Enemy danger zones
+  for (const e of enemies) {
+    if (e.spawnAnim > 0) continue;
+    if (e.axis === 'x') {
+      ctx.fillStyle = `rgba(${T.enemyXrgb.join(',')}, ${T.dangerAlpha})`;
+      ctx.fillRect(0, e.y - 2, W, e.h + 4);
+    } else {
+      ctx.fillStyle = `rgba(${T.enemyYrgb.join(',')}, ${T.dangerAlpha})`;
+      ctx.fillRect(e.x - 2, 0, e.w + 4, H);
+    }
+  }
+
+  // Player trail
+  for (let i = 0; i < player.trail.length; i++) {
+    const t = player.trail[i];
+    const a = (i / player.trail.length) * 0.3;
+    const s = player.w * (i / player.trail.length) * 0.6;
+    ctx.fillStyle = `rgba(${T.playerRgb.join(',')}, ${a})`;
+    ctx.beginPath();
+    ctx.arc(t.x, t.y, s / 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Loot
+  if (loot && state === 'playing') {
+    const t = Date.now() / 1000;
+    const pulse = Math.sin(t * 5) * 2;
+    const glow = Math.sin(t * 3) * 0.3 + 0.7;
+    const cx = loot.x + loot.w / 2, cy = loot.y + loot.h / 2;
+
+    // Beacon lines
+    ctx.strokeStyle = `rgba(${T.lootRgb.join(',')}, ${T.beaconAlpha * glow})`;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 6]);
+    ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Ring
+    ctx.strokeStyle = `rgba(${T.lootRgb.join(',')}, ${0.15 + glow * 0.15})`;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 15 + pulse * 2, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Body
+    ctx.shadowColor = T.loot;
+    ctx.shadowBlur = 15 + pulse * 3;
+    ctx.fillStyle = T.loot;
+    ctx.fillRect(loot.x - pulse / 2, loot.y - pulse / 2, loot.w + pulse, loot.h + pulse);
+    ctx.shadowBlur = 0;
+
+    // Shine
+    ctx.fillStyle = `rgba(255, 255, 255, ${0.3 + glow * 0.2})`;
+    ctx.fillRect(loot.x + 2, loot.y + 2, 3, 3);
+  }
+
+  // Enemies
+  for (const e of enemies) {
+    if (e.spawnAnim > 0) {
+      ctx.fillStyle = `${T.spawnFlash}${e.spawnAnim})`;
+      ctx.fillRect(e.x - 5, e.y - 5, e.w + 10, e.h + 10);
+      continue;
+    }
+    const isX = e.axis === 'x';
+    const color = isX ? T.enemyX : T.enemyY;
+
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 8;
+    ctx.fillStyle = color;
+    ctx.fillRect(e.x, e.y, e.w, e.h);
+    ctx.shadowBlur = 0;
+
+    // Arrow
+    ctx.fillStyle = currentTheme === 'night' ? 'rgba(255,255,255,0.5)' : 'rgba(255,255,255,0.7)';
+    const ecx = e.x + e.w / 2, ecy = e.y + e.h / 2;
+    ctx.beginPath();
+    if (isX) {
+      ctx.moveTo(ecx + e.dir * 3, ecy - 3);
+      ctx.lineTo(ecx + e.dir * 7, ecy);
+      ctx.lineTo(ecx + e.dir * 3, ecy + 3);
+    } else {
+      ctx.moveTo(ecx - 3, ecy + e.dir * 3);
+      ctx.lineTo(ecx, ecy + e.dir * 7);
+      ctx.lineTo(ecx + 3, ecy + e.dir * 3);
+    }
+    ctx.fill();
+  }
+
+  // Player
+  if (state === 'playing' || state === 'menu') {
+    ctx.shadowColor = T.player;
+    ctx.shadowBlur = 15;
+    ctx.fillStyle = T.player;
+    ctx.fillRect(player.x, player.y, player.w, player.h);
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
+    ctx.fillRect(player.x + 2, player.y + 2, 3, 3);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+    ctx.lineWidth = 0.5;
+    ctx.strokeRect(player.x, player.y, player.w, player.h);
+  }
+
+  // Particles
+  for (const p of particles) {
+    ctx.globalAlpha = p.life;
+    ctx.fillStyle = p.color;
+    if (p.sparkle) {
+      const sz = p.size * (0.5 + Math.sin(Date.now() / 50 + p.x) * 0.5);
+      ctx.fillRect(p.x - sz / 2, p.y - sz / 2, sz, sz);
+    } else {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.globalAlpha = 1;
+
+  // Float texts
+  for (const f of floatTexts) {
+    ctx.globalAlpha = f.life;
+    ctx.font = `${f.size}px 'Press Start 2P', monospace`;
+    ctx.fillStyle = f.color;
+    ctx.textAlign = 'center';
+    if (T.floatTextShadow) { ctx.shadowColor = f.color; ctx.shadowBlur = 10; }
+    ctx.fillText(f.text, f.x, f.y);
+    ctx.shadowBlur = 0;
+  }
+  ctx.globalAlpha = 1;
+  ctx.textAlign = 'start';
+  ctx.restore();
+}
+
+// --- Input ---
+const keys = {};
+document.addEventListener('keydown', (e) => {
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+  keys[e.code] = true;
+});
+document.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+function setupMobileBtn(id, code) {
+  const btn = document.getElementById(id);
+  btn.addEventListener('touchstart', (e) => { e.preventDefault(); keys[code] = true; });
+  btn.addEventListener('touchend', (e) => { e.preventDefault(); keys[code] = false; });
+}
+setupMobileBtn('btn-up', 'ArrowUp');
+setupMobileBtn('btn-down', 'ArrowDown');
+setupMobileBtn('btn-left', 'ArrowLeft');
+setupMobileBtn('btn-right', 'ArrowRight');
+
+// --- Gamepad ---
+let gamepadIndex = null;
+let gamepadConnected = false;
+const DEADZONE = 0.15;
+let gpPrevButtons = {};
+
+window.addEventListener('gamepadconnected', (e) => {
+  gamepadIndex = e.gamepad.index;
+  gamepadConnected = true;
+  console.log(`Gamepad connected: ${e.gamepad.id}`);
+});
+window.addEventListener('gamepaddisconnected', () => {
+  gamepadIndex = null;
+  gamepadConnected = false;
+  gpPrevButtons = {};
+});
+
+function getGamepadInput() {
+  if (gamepadIndex === null) return { dx: 0, dy: 0, a: false, b: false, start: false, dUp: false, dDown: false, dLeft: false, dRight: false };
+  const gp = navigator.getGamepads()[gamepadIndex];
+  if (!gp) return { dx: 0, dy: 0, a: false, b: false, start: false, dUp: false, dDown: false, dLeft: false, dRight: false };
+
+  // Left stick (axes 0, 1) with deadzone
+  let dx = gp.axes[0] || 0;
+  let dy = gp.axes[1] || 0;
+  const mag = Math.sqrt(dx * dx + dy * dy);
+  if (mag < DEADZONE) { dx = 0; dy = 0; }
+  else {
+    // Remap so edge of deadzone = 0, full tilt = 1
+    const scale = (mag - DEADZONE) / (1 - DEADZONE) / mag;
+    dx *= scale;
+    dy *= scale;
+  }
+
+  // D-Pad (buttons 12-15 on standard gamepad)
+  const dUp = gp.buttons[12] && gp.buttons[12].pressed;
+  const dDown = gp.buttons[13] && gp.buttons[13].pressed;
+  const dLeft = gp.buttons[14] && gp.buttons[14].pressed;
+  const dRight = gp.buttons[15] && gp.buttons[15].pressed;
+
+  // Buttons: A=0, B=1, Start=9 (standard mapping)
+  const a = gp.buttons[0] && gp.buttons[0].pressed;
+  const b = gp.buttons[1] && gp.buttons[1].pressed;
+  const start = gp.buttons[9] && gp.buttons[9].pressed;
+
+  return { dx, dy, a, b, start, dUp, dDown, dLeft, dRight };
+}
+
+function gpButtonJustPressed(key, current) {
+  const justPressed = current && !gpPrevButtons[key];
+  gpPrevButtons[key] = current;
+  return justPressed;
+}
+
+// --- Game Loop ---
+let lastTime = 0;
+let menuDiffIndex = 1; // default: normal
+const diffKeys = ['easy', 'normal', 'hard', 'insane', 'endless'];
+
+function gameLoop(ts) {
+  requestAnimationFrame(gameLoop);
+  const dt = Math.min((ts - lastTime) / 1000, 0.05);
+  lastTime = ts;
+
+  // Gamepad menu controls
+  if (gamepadConnected) {
+    const gp = getGamepadInput();
+
+    if (state !== 'playing') {
+      // A or Start to launch game
+      if (gpButtonJustPressed('a', gp.a) || gpButtonJustPressed('start', gp.start)) {
+        startGame(diffKeys[menuDiffIndex]);
+      }
+      // D-Pad / stick left-right to select difficulty
+      if (gpButtonJustPressed('dLeft', gp.dLeft) || (gpButtonJustPressed('stickLeft', gp.dx < -0.5))) {
+        menuDiffIndex = (menuDiffIndex - 1 + diffKeys.length) % diffKeys.length;
+        highlightDiffButton();
+      }
+      if (gpButtonJustPressed('dRight', gp.dRight) || (gpButtonJustPressed('stickRight', gp.dx > 0.5))) {
+        menuDiffIndex = (menuDiffIndex + 1) % diffKeys.length;
+        highlightDiffButton();
+      }
+      // B to toggle theme
+      if (gpButtonJustPressed('b', gp.b)) {
+        currentTheme = currentTheme === 'night' ? 'spring' : 'night';
+        applyTheme();
+      }
+    }
+  }
+
+  update(dt);
+  render();
+}
+
+function highlightDiffButton() {
+  const btns = overlay.querySelectorAll('.diff-btn');
+  btns.forEach((btn, i) => {
+    btn.style.transform = i === menuDiffIndex ? 'scale(1.15)' : '';
+    btn.style.borderColor = i === menuDiffIndex ? '#ff9800' : '';
+    btn.style.color = i === menuDiffIndex ? '#ff9800' : '';
+  });
+}
+
+function startGame(diff) {
+  audioCtx.resume();
+  difficulty = diff;
+  init();
+  state = 'playing';
+  overlay.classList.remove('active');
+}
+window.startGame = startGame;
+
+requestAnimationFrame(gameLoop);
+</script>
+</body>
+</html>
